@@ -3,7 +3,7 @@ from collections import UserDict
 from datetime import datetime, date, timedelta
 
 # ----------------------------------------------------------------
-# --- БЛОК 1: Логіка класів (з попереднього завдання) ---
+# --- БЛОК 1: Логіка класів (Оновлено з Кроку 1) ---
 # ----------------------------------------------------------------
 
 class Field:
@@ -23,35 +23,42 @@ class Phone(Field):
         super().__init__(value)
 
 class Birthday(Field):
+    """
+    Новий клас для дня народження.
+    Валідує та зберігає дату у форматі DD.MM.YYYY.
+    """
     def __init__(self, value):
         try:
+            # Перетворюємо рядок на об'єкт date
             date_obj = datetime.strptime(value, "%d.%m.%Y").date()
             super().__init__(date_obj)
         except ValueError:
+            # Якщо формат неправильний, "прокидаємо" помилку
             raise ValueError("Неправильний формат дати. Використовуйте ДД.ММ.РРРР")
 
 class Record:
     def __init__(self, name):
         self.name = Name(name)
         self.phones = []
-        self.birthday = None
+        self.birthday = None  # Нове поле для дня народження
 
     def add_phone(self, phone_str):
-        try:
-            phone = Phone(phone_str)
-            self.phones.append(phone)
-            return True  # Успішне додавання
-        except ValueError as e:
-            print(f"Помилка валідації телефону: {e}")
-            return False
+        phone = Phone(phone_str)
+        self.phones.append(phone)
+        return phone
 
     def add_birthday(self, birthday_str):
-        try:
-            self.birthday = Birthday(birthday_str)
-            return True
-        except ValueError as e:
-            print(f"Помилка валідації дня народження: {e}")
-            return False
+        """
+        Новий метод для додавання дня народження.
+        """
+        self.birthday = Birthday(birthday_str)
+        return True
+
+    def find_phone(self, phone_str):
+        for phone in self.phones:
+            if phone.value == phone_str:
+                return phone
+        return None
 
     def remove_phone(self, phone_str):
         phone_to_remove = self.find_phone(phone_str)
@@ -61,33 +68,26 @@ class Record:
         return False
 
     def edit_phone(self, old_phone_str, new_phone_str):
-        try:
-            # Валідуємо новий номер перед зміною
-            new_phone = Phone(new_phone_str)
-            phone_to_edit = self.find_phone(old_phone_str)
-            
-            if phone_to_edit:
-                index = self.phones.index(phone_to_edit)
-                self.phones[index] = new_phone
-                return True
-            else:
-                return False # Старий телефон не знайдено
-        except ValueError as e:
-            print(f"Помилка валідації нового телефону: {e}")
-            return False
-
-    def find_phone(self, phone_str):
-        for phone in self.phones:
-            if phone.value == phone_str:
-                return phone
-        return None
+        new_phone = Phone(new_phone_str)
+        old_phone_obj = self.find_phone(old_phone_str)
+        if old_phone_obj:
+            index = self.phones.index(old_phone_obj)
+            self.phones[index] = new_phone
+            return True
+        return False
 
     def __str__(self):
+        """
+        Оновлений __str__ для відображення дня народження.
+        """
         birthday_str = ""
         if self.birthday:
+            # Форматуємо дату назад у рядок
             birthday_str = f", birthday: {self.birthday.value.strftime('%d.%m.%Y')}"
             
-        return f"Contact name: {self.name.value}, phones: {'; '.join(p.value for p in self.phones)}{birthday_str}"
+        return (f"Contact name: {self.name.value}, "
+                f"phones: {'; '.join(p.value for p in self.phones)}"
+                f"{birthday_str}")
 
 class AddressBook(UserDict):
     def add_record(self, record: Record):
@@ -104,6 +104,9 @@ class AddressBook(UserDict):
         return False
 
     def get_upcoming_birthdays(self):
+        """
+        Новий метод для отримання списку привітань на тиждень.
+        """
         today = date.today()
         upcoming_birthdays = []
 
@@ -133,7 +136,7 @@ class AddressBook(UserDict):
         return upcoming_birthdays
 
 # ----------------------------------------------------------------
-# --- БЛОК 2: Логіка бота (декоратор, парсер, функції) ---
+# --- БЛОК 2: Логіка бота (Крок 2) ---
 # ----------------------------------------------------------------
 
 def input_error(func):
@@ -143,8 +146,10 @@ def input_error(func):
     def inner(*args, **kwargs):
         try:
             return func(*args, **kwargs)
-        except ValueError:
-            return "Give me name and phone please."
+        except ValueError as e:
+            # Перехоплює помилки валідації (Phone, Birthday) 
+            # та помилки розпакування (якщо не вистачає аргументів)
+            return str(e)
         except KeyError:
             return "Contact not found."
         except IndexError:
@@ -162,9 +167,9 @@ def parse_input(user_input):
 @input_error
 def add_contact(args, book: AddressBook):
     """
-    Обробник для команди 'add'.
-    Додає контакт або оновлює телефон існуючого.
+    Обробник для 'add'.
     """
+    # Розпакування очікує 2 аргументи, інакше - ValueError
     name, phone, *_ = args
     record = book.find(name)
     message = "Contact updated."
@@ -175,7 +180,7 @@ def add_contact(args, book: AddressBook):
         message = "Contact added."
     
     if phone:
-        # Клас Phone сам валідує номер
+        # ValueError з Phone() буде перехоплено декоратором
         record.add_phone(phone)
     
     return message
@@ -183,41 +188,40 @@ def add_contact(args, book: AddressBook):
 @input_error
 def change_contact(args, book: AddressBook):
     """
-    Обробник для команди 'change'.
+    Обробник для 'change'.
     """
     name, old_phone, new_phone, *_ = args
     record = book.find(name)
     if record:
+        # ValueError з Phone() (для new_phone) буде перехоплено
         if record.edit_phone(old_phone, new_phone):
             return "Contact phone changed."
         else:
-            return "Error while changing phone." # Помилка (напр. старий не знайдено)
+            return "Old phone number not found."
     else:
-        raise KeyError # "Contact not found."
+        # Явно викликаємо KeyError, щоб його зловив декоратор
+        raise KeyError
 
 @input_error
 def show_phone(args, book: AddressBook):
     """
-    Обробник для команди 'phone'.
+    Обробник для 'phone'.
     """
     name, *_ = args
     record = book.find(name)
     if record:
-        return str(record) # Використовуємо __str__ з Record
+        return str(record)
     else:
-        raise KeyError # "Contact not found."
+        raise KeyError
 
 def show_all(book: AddressBook):
     """
-    Обробник для команди 'all'.
+    Обробник для 'all'.
     """
     if not book.data:
         return "No contacts found."
-    
-    # Збираємо всі записи в один рядок, розділяючи їх новим рядком
+    # Використовуємо оновлений __str__ з Record
     return "\n".join(str(record) for record in book.data.values())
-
-# --- НОВІ ОБРОБНИКИ ---
 
 @input_error
 def add_birthday(args, book: AddressBook):
@@ -227,12 +231,11 @@ def add_birthday(args, book: AddressBook):
     name, birthday_str, *_ = args
     record = book.find(name)
     if record:
-        if record.add_birthday(birthday_str):
-            return "Birthday added."
-        else:
-            return "Failed to add birthday (see error above)."
+        # ValueError з Birthday() буде перехоплено
+        record.add_birthday(birthday_str)
+        return "Birthday added."
     else:
-        raise KeyError # "Contact not found."
+        raise KeyError
 
 @input_error
 def show_birthday(args, book: AddressBook):
@@ -247,17 +250,19 @@ def show_birthday(args, book: AddressBook):
         else:
             return "Birthday not set for this contact."
     else:
-        raise KeyError # "Contact not found."
+        raise KeyError
 
 def birthdays(book: AddressBook):
     """
     Обробник для 'birthdays'.
+    (args не потрібні, але приймаємо їх для універсальності)
     """
     upcoming = book.get_upcoming_birthdays()
     if not upcoming:
         return "No upcoming birthdays in the next 7 days."
     
     message = "Upcoming birthdays:\n"
+    # Форматуємо гарний вивід
     for entry in upcoming:
         message += f"{entry['name']}: {entry['congratulation_date']}\n"
     return message.strip()
@@ -271,6 +276,11 @@ def main():
     print("Welcome to the assistant bot!")
     while True:
         user_input = input("Enter a command: ")
+        
+        # Перевірка на порожнє введення
+        if not user_input:
+            continue
+            
         command, *args = parse_input(user_input)
 
         if command in ["close", "exit"]:
@@ -299,6 +309,7 @@ def main():
             print(show_birthday(args, book))
 
         elif command == "birthdays":
+            # Передаємо book, але ігноруємо args
             print(birthdays(book))
 
         else:
@@ -306,4 +317,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
