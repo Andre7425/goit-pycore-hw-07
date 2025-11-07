@@ -2,8 +2,9 @@
 from collections import UserDict
 from datetime import datetime, date, timedelta
 
+
 # ----------------------------------------------------------------
-# --- БЛОК 1: Логіка класів (Оновлено з Кроку 1) ---
+# --- БЛОК 1: Логіка класів ---
 # ----------------------------------------------------------------
 
 class Field:
@@ -13,14 +14,17 @@ class Field:
     def __str__(self):
         return str(self.value)
 
+
 class Name(Field):
     pass
+
 
 class Phone(Field):
     def __init__(self, value):
         if not (len(value) == 10 and value.isdigit()):
             raise ValueError("Телефон має складатися рівно з 10 цифр.")
         super().__init__(value)
+
 
 class Birthday(Field):
     """
@@ -35,6 +39,7 @@ class Birthday(Field):
         except ValueError:
             # Якщо формат неправильний, "прокидаємо" помилку
             raise ValueError("Неправильний формат дати. Використовуйте ДД.ММ.РРРР")
+
 
 class Record:
     def __init__(self, name):
@@ -83,11 +88,17 @@ class Record:
         birthday_str = ""
         if self.birthday:
             # Форматуємо дату назад у рядок
-            birthday_str = f", birthday: {self.birthday.value.strftime('%d.%m.%Y')}"
-            
-        return (f"Contact name: {self.name.value}, "
-                f"phones: {'; '.join(p.value for p in self.phones)}"
-                f"{birthday_str}")
+            birthday_str = (
+                f", birthday: "
+                f"{self.birthday.value.strftime('%d.%m.%Y')}"
+            )
+
+        return (
+            f"Contact name: {self.name.value}, "
+            f"phones: {'; '.join(p.value for p in self.phones)}"
+            f"{birthday_str}"
+        )
+
 
 class AddressBook(UserDict):
     def add_record(self, record: Record):
@@ -116,27 +127,32 @@ class AddressBook(UserDict):
                 birthday_this_year = birthday_date.replace(year=today.year)
 
                 if birthday_this_year < today:
-                    birthday_this_year = birthday_date.replace(year=today.year + 1)
-                
+                    birthday_this_year = birthday_date.replace(
+                        year=today.year + 1
+                    )
+
                 days_to_birthday = (birthday_this_year - today).days
                 if 0 <= days_to_birthday < 7:
                     congratulation_date = birthday_this_year
                     weekday = birthday_this_year.weekday()
 
-                    if weekday == 5: # Субота
+                    if weekday == 5:  # Субота
                         congratulation_date += timedelta(days=2)
-                    elif weekday == 6: # Неділя
+                    elif weekday == 6:  # Неділя
                         congratulation_date += timedelta(days=1)
-                    
+
                     upcoming_birthdays.append({
                         "name": record.name.value,
-                        "congratulation_date": congratulation_date.strftime("%d.%m.%Y")
+                        "congratulation_date": (
+                            congratulation_date.strftime("%d.%m.%Y")
+                        )
                     })
-        
+
         return upcoming_birthdays
 
+
 # ----------------------------------------------------------------
-# --- БЛОК 2: Логіка бота (Крок 2) ---
+# --- БЛОК 2: Логіка бота ---
 # ----------------------------------------------------------------
 
 def input_error(func):
@@ -147,14 +163,21 @@ def input_error(func):
         try:
             return func(*args, **kwargs)
         except ValueError as e:
-            # Перехоплює помилки валідації (Phone, Birthday) 
+            # Перехоплює помилки валідації (Phone, Birthday)
             # та помилки розпакування (якщо не вистачає аргументів)
             return str(e)
         except KeyError:
+            # Цей except залишається (для add_contact),
+            # але в інших хендлерах він більше не потрібен.
             return "Contact not found."
         except IndexError:
             return "Not enough arguments."
+        except AttributeError:
+            # Якщо record буде None, спроба доступу (н-д, record.add_phone)
+            # викличе AttributeError, який ми перехопимо тут.
+            return "Contact not found."
     return inner
+
 
 def parse_input(user_input):
     """
@@ -164,26 +187,26 @@ def parse_input(user_input):
     cmd = cmd.strip().lower()
     return cmd, *args
 
+
 @input_error
 def add_contact(args, book: AddressBook):
     """
     Обробник для 'add'.
     """
-    # Розпакування очікує 2 аргументи, інакше - ValueError
     name, phone, *_ = args
     record = book.find(name)
     message = "Contact updated."
-    
+
     if record is None:
         record = Record(name)
         book.add_record(record)
         message = "Contact added."
-    
+
     if phone:
-        # ValueError з Phone() буде перехоплено декоратором
         record.add_phone(phone)
-    
+
     return message
+
 
 @input_error
 def change_contact(args, book: AddressBook):
@@ -192,15 +215,13 @@ def change_contact(args, book: AddressBook):
     """
     name, old_phone, new_phone, *_ = args
     record = book.find(name)
-    if record:
-        # ValueError з Phone() (для new_phone) буде перехоплено
-        if record.edit_phone(old_phone, new_phone):
-            return "Contact phone changed."
-        else:
-            return "Old phone number not found."
+
+    # AttributeError (якщо record=None) буде перехоплено декоратором
+    if record.edit_phone(old_phone, new_phone):
+        return "Contact phone changed."
     else:
-        # Явно викликаємо KeyError, щоб його зловив декоратор
-        raise KeyError
+        return "Old phone number not found."
+
 
 @input_error
 def show_phone(args, book: AddressBook):
@@ -209,10 +230,14 @@ def show_phone(args, book: AddressBook):
     """
     name, *_ = args
     record = book.find(name)
-    if record:
-        return str(record)
+
+    # AttributeError (якщо record=None) буде перехоплено
+    if record.phones:
+        # Форматуємо список телефонів
+        return f"{name}'s phones: {'; '.join(p.value for p in record.phones)}"
     else:
-        raise KeyError
+        return f"{name} has no phones saved."
+
 
 def show_all(book: AddressBook):
     """
@@ -220,8 +245,8 @@ def show_all(book: AddressBook):
     """
     if not book.data:
         return "No contacts found."
-    # Використовуємо оновлений __str__ з Record
     return "\n".join(str(record) for record in book.data.values())
+
 
 @input_error
 def add_birthday(args, book: AddressBook):
@@ -230,12 +255,11 @@ def add_birthday(args, book: AddressBook):
     """
     name, birthday_str, *_ = args
     record = book.find(name)
-    if record:
-        # ValueError з Birthday() буде перехоплено
-        record.add_birthday(birthday_str)
-        return "Birthday added."
-    else:
-        raise KeyError
+
+    # AttributeError (якщо record=None) буде перехоплено
+    record.add_birthday(birthday_str)
+    return "Birthday added."
+
 
 @input_error
 def show_birthday(args, book: AddressBook):
@@ -244,28 +268,30 @@ def show_birthday(args, book: AddressBook):
     """
     name, *_ = args
     record = book.find(name)
-    if record:
-        if record.birthday:
-            return f"{name}'s birthday: {record.birthday.value.strftime('%d.%m.%Y')}"
-        else:
-            return "Birthday not set for this contact."
+
+    # AttributeError (якщо record=None) буде перехоплено
+    if record.birthday:
+        return (
+            f"{name}'s birthday: "
+            f"{record.birthday.value.strftime('%d.%m.%Y')}"
+        )
     else:
-        raise KeyError
+        return "Birthday not set for this contact."
+
 
 def birthdays(book: AddressBook):
     """
     Обробник для 'birthdays'.
-    (args не потрібні, але приймаємо їх для універсальності)
     """
     upcoming = book.get_upcoming_birthdays()
     if not upcoming:
         return "No upcoming birthdays in the next 7 days."
-    
+
     message = "Upcoming birthdays:\n"
-    # Форматуємо гарний вивід
     for entry in upcoming:
         message += f"{entry['name']}: {entry['congratulation_date']}\n"
     return message.strip()
+
 
 # ----------------------------------------------------------------
 # --- БЛОК 3: Головна функція (цикл програми) ---
@@ -276,11 +302,11 @@ def main():
     print("Welcome to the assistant bot!")
     while True:
         user_input = input("Enter a command: ")
-        
+
         # Перевірка на порожнє введення
         if not user_input:
             continue
-            
+
         command, *args = parse_input(user_input)
 
         if command in ["close", "exit"]:
@@ -314,6 +340,7 @@ def main():
 
         else:
             print("Invalid command.")
+
 
 if __name__ == "__main__":
     main()
